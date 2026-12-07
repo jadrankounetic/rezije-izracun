@@ -132,6 +132,7 @@ function calc(all,p,o,sh,puni){
   var ss=sezZa(pv.d,cu.d),pre=0,pos=0,kk=null;
   if(ss){var dnA=dana(pv.d,cu.d),ovl=preklop(pd(pv.d),pd(cu.d),ss,sezKraj(ss));var uS=dnA>0?Math.max(0,kw)*ovl/dnA:0;kk=ss.getFullYear();pre=sezK[kk]||0;pos=pre+uS;sezK[kk]=pos}
   var row={id:cu.id,date:cu.d,sm:cu.m,sk2:cu.k,pm:pm,u:cu.u||null,nad:0,hep:false};
+  if(cu.ps){row.ps=true;row.pm=0;row.sk=0;row.pt=0;row.st=0;row.fx=0;row.uk=0;r.push(row);continue}
   var ov=excelOverrides[o+"_"+String(cu.d).replace(/\.$/,"")];
   if(ov){row.pt=ov.pt;row.sk=kwr+(p.doi||0);row.st=ov.st;row.fx=ov.fx;row.uk=ov.uk;if(!full){row.pt=0;row.fx=0;row.uk=row.st}r.push(row);continue}
   var cp=cu.p?cu.p:legacyP(p);var csh=cu.sh?cu.sh:bezUdjela(sh);
@@ -232,7 +233,7 @@ var ls=us(true),ld=ls[0],sL=ls[1];
 var cs=us(false),cn=cs[0],sC=cs[1];
 var ps=us("dubravko"),per=ps[0],sP=ps[1];
 var vs=us("tablica"),vw=vs[0],sV=vs[1];
-var ns=us({m:"",k:"",dd:"",mm:"",yy:"",hh:"",mi:"",ko:false}),nr=ns[0],sN=ns[1];
+var ns=us({m:"",k:"",dd:"",mm:"",yy:"",hh:"",mi:"",ko:false,ps:false}),nr=ns[0],sN=ns[1];
 function upN(o){var n={};for(var q in nr)n[q]=nr[q];for(var w in o)n[w]=o[w];sN(n)}
 var ts=us(null),to=ts[0],sT=ts[1];
 var showT=uc(function(m){sT(m);setTimeout(function(){sT(null)},2200)},[]);
@@ -259,7 +260,7 @@ var prog=um(function(){return prognoza(ent,sez,par)},[ent,sez,par]);
 var sezBoja=sezPct>=100?C.ac:(sezPct>=85?C.sr:C.ok);
 var arh=um(function(){return per==="jadranko"?arhivaJ(data):null},[data,per]);
 var as2=us(false),arhOpen=as2[0],sArh=as2[1];
-var st=um(function(){if(!res.length)return{};var t=0,p=0,s=0,u=0;for(var i=0;i<res.length;i++){t+=res[i].uk;p+=res[i].pt;s+=res[i].st;if(res[i].u&&res[i].u.i!=null)u+=res[i].u.i}return{total:t,avg:t/res.length,plin:p,struja:s,upl:u}},[res]);
+var st=um(function(){if(!res.length)return{};var t=0,p=0,s=0,u=0,nr2=0;for(var i=0;i<res.length;i++){if(!res[i].ps)nr2++;t+=res[i].uk;p+=res[i].pt;s+=res[i].st;if(res[i].u&&res[i].u.i!=null)u+=res[i].u.i}return{total:t,avg:nr2?t/nr2:0,plin:p,struja:s,upl:u}},[res]);
 
 if(ld||!data)return e('div',{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:12}},e('div',{style:{width:28,height:28,border:"3px solid #C9D2E4",borderTopColor:"#1B5BD6",borderRadius:"50%",animation:"sp .7s linear infinite"}}),e('div',{style:{fontSize:13,color:C.mu}},"Spajanje..."));
 
@@ -274,8 +275,8 @@ function addR(){var dd=nr.dd&&nr.mm&&nr.yy?nr.dd+"."+nr.mm+"."+nr.yy+".":"";var 
  if(!dd||!nr.k||(!isK&&puna&&!nr.m)){showT("Popunite sva polja!");return}
  var snap={},shs={},k;for(k in par)snap[k]=par[k];for(k in sh)shs[k]=k==="udio"?JSON.parse(JSON.stringify(sh.udio)):sh[k];
  var row={id:Date.now(),d:dd,m:(isK||!puna)?0:parseFloat(nr.m),k:parseFloat(nr.k),p:snap,sh:shs};
- if(isK){row.ko=true;if(nr.hh&&nr.mi)row.t=nr.hh+":"+nr.mi}
- setE(function(a){return a.concat(row)});sN({m:"",k:"",dd:"",mm:"",yy:"",hh:nr.hh,mi:nr.mi,ko:isK});showT(isK?"Kontrolno ocitanje dodano ✓":"Dodano ✓")}
+ if(isK){row.ko=true;if(nr.hh&&nr.mi)row.t=nr.hh+":"+nr.mi}else if(nr.ps){row.ps=true}
+ setE(function(a){return a.concat(row)});sN({m:"",k:"",dd:"",mm:"",yy:"",hh:nr.hh,mi:nr.mi,ko:isK,ps:false});showT(isK?"Kontrolno ocitanje dodano ✓":(row.ps?"Pocetno stanje postavljeno ✓":"Dodano ✓"))}
 function delR(id){if(window.confirm("Stvarno zelite obrisat unos?")){var en=ent.filter(function(x){return x.id===id})[0];if(en&&en.u&&en.u.s)imgDel(imgK(id)).catch(function(){});setE(function(a){return a.filter(function(x){return x.id!==id})});showT("Obrisano")}}
 function rst(){var pw=window.prompt("Unesite lozinku:");if(pw==="1234"){fetch(FB+"/rezije/slike.json",{method:"DELETE"}).catch(function(){});sv(normAll(defD));showT("Resetirano")}else if(pw!==null){showT("Pogresna lozinka!")}}
 
@@ -323,6 +324,11 @@ function SC(l,v,c){return e('div',{style:{flex:"1 1 110px",background:C.cd,borde
 // ---------- glavna tablica ----------
 var hdr=puna?["Datum","Stanje plina","Plin m3","Plin EUR","Stanje struje","Struja kWh","Struja EUR","HEP racun","Fiksni","UKUPNO","Uplaceno",""]:(naknade?["Datum","Stanje struje","Struja kWh","Struja EUR","HEP racun","Uplaceno",""]:["Datum","Stanje struje","Struja kWh","Struja EUR",""]);
 function redak(r,i){var zeb=i%2===0,sv1=zeb?"#FAFBFE":"#E9EFFA";var cells=[td({textAlign:"left",fontWeight:600,whiteSpace:"nowrap"},r.date)];
+ if(r.ps){var PSB="#EAF7EE",psc=function(x){return td({color:C.mu,background:PSB},x)};
+  var n=hdr.length-3;if(puna){cells.push(psc(r.sm),e('td',{key:"pg",colSpan:2,style:Object.assign({},TD,{background:PSB})}));n-=3}cells.push(psc(r.sk2));
+  cells.push(e('td',{key:"ps",colSpan:n,style:Object.assign({},TD,{background:PSB,color:C.ok,fontWeight:800,fontSize:10,letterSpacing:.5,textAlign:"center"})},"POCETNO STANJE \u2014 razdoblje prije se ne obracunava"));
+  cells.push(e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"\u00d7")));
+  return e('tr',{key:r.id},cells)}
  if(puna)cells.push(td({color:C.mu,background:sv1},r.sm),td({color:C.pl},r.pm),td({color:C.pl,fontWeight:700},f2(r.pt).toFixed(2)));
  cells.push(td({color:C.mu,background:sv1},r.sk2),td({color:C.sr},Math.round(r.sk)),
   e('td',{style:Object.assign({},TD,{color:C.sr,fontWeight:700}),title:r.nad>0?(Math.round(r.nad)+" kWh iznad praga, opskrba +"+Math.round((par.nad||0)*100)+"%"):""},f2(r.st).toFixed(2),r.nad>0?e('span',{style:{color:C.ac,fontSize:9,marginLeft:3}},"▲"):null));
@@ -392,8 +398,8 @@ var dat=e('div',{style:{display:"flex",gap:6,alignItems:"center",marginBottom:16
  e('select',{value:nr.yy||"",onChange:function(x){upN({yy:x.target.value})},style:Object.assign({},ib,{flex:1.2,textAlign:"center"})},e('option',{value:""},"God."),function(){var o=[],cy=new Date().getFullYear();for(var i=cy-1;i<=cy+5;i++)o.push(e('option',{key:i,value:String(i)},i));return o}()),e('span',{style:{color:C.mu}},"."));
 var unos=e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'Archivo',serif",marginBottom:16}},"Novo ocitanje — "+LBL[per]),
  e('div',{style:{background:C.cd,borderRadius:12,padding:20,boxShadow:"0 1px 4px rgba(0,0,0,.06)",marginBottom:16}},
-  e('div',{style:{marginBottom:14}},e('div',{style:{display:"flex",border:"1.5px solid "+C.bo,borderRadius:8,overflow:"hidden"}},[{k:false,l:"Obracunsko"},{k:true,l:"Kontrolno"}].map(function(o,ix){var on=(!!nr.ko)===o.k;return e('button',{key:ix,onClick:function(){upN({ko:o.k})},style:{flex:1,padding:"9px 6px",border:"none",background:on?(o.k?C.srb:C.bl):"#fff",color:on?(o.k?C.tx:"#fff"):C.mu,fontSize:12,fontWeight:on?800:600,cursor:"pointer",fontFamily:"'Inter'"}},o.l)})),
-   nr.ko?e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Kontrolno ocitanje je samo informativno — ne ulazi u obracun, tablicu ni ukupne iznose. Upisuje se samo stanje struje."):null),
+  e('div',{style:{marginBottom:14}},e('div',{style:{display:"flex",border:"1.5px solid "+C.bo,borderRadius:8,overflow:"hidden"}},[{k:false,ps:false,l:"Obracunsko"},{k:true,ps:false,l:"Kontrolno"},{k:false,ps:true,l:"Pocetno stanje"}].map(function(o,ix){var on=(!!nr.ko)===o.k&&(!!nr.ps)===o.ps;var bg=o.ps?C.ok:(o.k?C.srb:C.bl);return e('button',{key:ix,onClick:function(){upN({ko:o.k,ps:o.ps})},style:{flex:1,padding:"9px 6px",border:"none",background:on?bg:"#fff",color:on?(o.k?C.tx:"#fff"):C.mu,fontSize:12,fontWeight:on?800:600,cursor:"pointer",fontFamily:"'Inter'"}},o.l)})),
+   nr.ko?e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Kontrolno ocitanje je samo informativno — ne ulazi u obracun, tablicu ni ukupne iznose. Upisuje se samo stanje struje."):(nr.ps?e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Pocetno stanje postavlja nova stanja brojila. Potrosnja od prethodnog ocitanja do ovog datuma se ne obracunava, a ispravno racunanje krece od ovog ocitanja. Koristite kad podaci nisu bili azurirani neko vrijeme."):null)),
   Lbl("Datum (dd.mm.yyyy.)"),dat,
   nr.ko?e('div',{style:{marginBottom:16}},Lbl("Sat ocitanja",C.sr),e('div',{style:{display:"flex",gap:6,alignItems:"center"}},
    e('select',{value:nr.hh||"",onChange:function(x){upN({hh:x.target.value})},style:Object.assign({},ib,{flex:1,textAlign:"center"})},e('option',{value:""},"Sat"),opcije(0,23,1)),e('span',{style:{color:C.mu}},":"),
@@ -402,11 +408,11 @@ var unos=e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'Ar
   (puna&&!nr.ko)?e('input',{type:"number",placeholder:"npr. 22500",value:nr.m,onChange:function(x){upN({m:x.target.value})},style:Object.assign({},ib,{marginBottom:16,fontSize:20,fontWeight:700,textAlign:"center"})}):null,
   Lbl("Stanje struje (kWh)",C.sr),
   e('input',{type:"number",placeholder:"npr. 39000",value:nr.k,onChange:function(x){upN({k:x.target.value})},style:Object.assign({},ib,{marginBottom:20,fontSize:20,fontWeight:700,textAlign:"center"})}),
-  e('button',{onClick:addR,style:{width:"100%",background:nr.ko?C.sr:C.ac,color:"#fff",border:"none",borderRadius:10,padding:14,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"'Inter'"}},nr.ko?"Dodaj kontrolno ocitanje":"Dodaj ocitanje")),
+  e('button',{onClick:addR,style:{width:"100%",background:nr.ko?C.sr:(nr.ps?C.ok:C.ac),color:"#fff",border:"none",borderRadius:10,padding:14,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"'Inter'"}},nr.ko?"Dodaj kontrolno ocitanje":(nr.ps?"Postavi pocetno stanje":"Dodaj ocitanje"))),
  e('div',{style:{fontSize:14,fontWeight:700,marginBottom:10}},"Sva ocitanja ("+ent.length+")"),
  ent.length===0?e('div',{style:{fontSize:12,color:C.mu,padding:"10px 2px"}},"Jos nema ocitanja. Prvo upisano obracunsko ocitanje je pocetno stanje brojila."):null,
  ent.map(function(en,i){var isK=!!en.ko;return e('div',{key:en.id,style:{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",background:isK?"#FFFBEA":(i===0?"#FFF9E6":C.cd),borderRadius:10,marginBottom:6,border:"1px solid "+(isK?C.srb:(i===0?"#F0E68C":C.bo)),borderLeft:isK?"4px solid "+C.srb:"1px solid "+(i===0?"#F0E68C":C.bo)}},
-  e('div',{style:{flex:1}},e('div',{style:{fontWeight:700,fontSize:13,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}},en.d,(isK&&en.t)?e('span',{style:{fontWeight:600,color:C.mu}},en.t):null,isK?e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.srb,color:C.tx,padding:"2px 6px",borderRadius:4}},"KONTROLNO"):null,(!isK&&i===0)?e('span',{style:{fontSize:10,fontWeight:500,color:C.mu}},"(pocetno)"):null),
+  e('div',{style:{flex:1}},e('div',{style:{fontWeight:700,fontSize:13,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}},en.d,(isK&&en.t)?e('span',{style:{fontWeight:600,color:C.mu}},en.t):null,isK?e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.srb,color:C.tx,padding:"2px 6px",borderRadius:4}},"KONTROLNO"):null,(!isK&&i===0)?e('span',{style:{fontSize:10,fontWeight:500,color:C.mu}},"(pocetno)"):null,en.ps?e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.ok,color:"#fff",padding:"2px 6px",borderRadius:4}},"POCETNO STANJE"):null),
    e('div',{style:{fontSize:11,color:C.mu,marginTop:2}},(puna&&!isK)?[e('span',{key:"a",style:{color:C.pl}},"m3: "+en.m)," | "]:null,e('span',{style:{color:C.sr}},"kWh: "+en.k))),
   (i>0||isK)?e('button',{onClick:function(){delR(en.id)},style:{background:"none",border:"1px solid #fcc",color:"#e74c3c",borderRadius:6,padding:"4px 10px",fontSize:11,fontWeight:600,cursor:"pointer"}},"Obrisi"):null)}));
 
