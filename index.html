@@ -52,13 +52,13 @@ function legacyP(p){var r={};for(var k in p)if(HEPK.indexOf(k)<0)r[k]=p[k];retur
 
 // Zajednicki fiksni troskovi. 'udio' = dio vode po osobi; unosi bez udjela u snimci racunaju se po staroj podjeli (1/2, 1/4).
 var UDIO={dubravko:2/3,jura:1/3,jadranko:0};
-var defShared={voda:50.30,smece:27.50,kom:0,amis:0,hrt:10.62,ost:0,udio:{dubravko:2/3,jura:1/3,jadranko:0}};
-function mergeSh(s){var r={voda:50.30,smece:27.50,kom:0,amis:0,hrt:10.62,ost:0},k;if(s){for(k in s){if(k!=="udio"&&s[k]!=null)r[k]=s[k]}}
+var defShared={voda:50.30,smece:27.50,kom:0,amis:0,hrt:10.62,ost:0,hrtN:2,udio:{dubravko:2/3,jura:1/3,jadranko:0}};
+function mergeSh(s){var r={voda:50.30,smece:27.50,kom:0,amis:0,hrt:10.62,ost:0,hrtN:2},k;if(s){for(k in s){if(k!=="udio"&&s[k]!=null)r[k]=s[k]}}
  r.udio={};for(k in UDIO)r.udio[k]=UDIO[k];if(s&&s.udio){for(k in s.udio)if(s.udio[k]!=null)r.udio[k]=s.udio[k]}return r}
-function bezUdjela(s){var r={};for(var k in s)if(k!=="udio")r[k]=s[k];return r}
+function bezUdjela(s){var r={};for(var k in s)if(k!=="udio"&&k!=="hrtN")r[k]=s[k];return r}
 function udioVode(sh,o){if(sh.udio)return sh.udio[o]||0;return o==="dubravko"?0.5:(o==="jadranko"?0.25:0)}
 function getFix(sh,o,mjer){if(o==="garaza")return 0;
- return (sh.voda||0)*udioVode(sh,o)+(sh.smece||0)+(sh.kom||0)+(sh.amis||0)+((sh.hrt||0)/3)+(sh.ost||0)+(o==="jadranko"?(mjer||0):0)}
+ return (sh.voda||0)*udioVode(sh,o)+(sh.smece||0)+(sh.kom||0)+(sh.amis||0)+((sh.hrt||0)/(sh.hrtN||3))+(sh.ost||0)+(o==="jadranko"?(mjer||0):0)}
 
 var defE={dubravko:[
 {id:1,d:"01.07.25",m:21508,k:36229},{id:2,d:"02.08.25",m:21529,k:36544},
@@ -423,7 +423,7 @@ var cijene=e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'
   e(PF,{label:"AMIS",value:sh.amis,onChange:function(v){setSh("amis",v)},unit:"€"}),
   e(PF,{label:"Ostalo",value:sh.ost,onChange:function(v){setSh("ost",v)},unit:"€"}),
   e(PF,{label:"HRT (ukupno)",value:sh.hrt,onChange:function(v){setSh("hrt",v)},unit:"€"}),
-  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"Smece, plin i voda idu samo Dubravku i Juri. HRT/3 po osobi = "+fmt((sh.hrt||0)/3)),
+  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"Smece, plin, voda i HRT idu samo Dubravku i Juri. HRT/2 po osobi = "+fmt((sh.hrt||0)/(sh.hrtN||2))),
   e('div',{style:{borderTop:"1px solid "+C.blb,marginTop:8,paddingTop:8}},["dubravko","jura"].map(function(o){return e('div',{key:o,style:{display:"flex",justifyContent:"space-between",fontWeight:800,fontSize:13,marginBottom:3}},e('span',null,LBL[o]+" fiksni/mj"),e('span',{style:{color:C.bl}},fmt(getFix(sh,o,0))))}))),
  puna?e(PS,{title:"Parametri plina — "+LBL[per],icon:"🔥"},e(PF,{label:"kWh / m3",value:par.kwh_m3,onChange:function(v){setPr("kwh_m3",v)}}),e(PF,{label:"EUR / kWh",value:par.eur_kwh_p,onChange:function(v){setPr("eur_kwh_p",v)},unit:"€"}),e(PF,{label:"Distribucija",value:par.dist,onChange:function(v){setPr("dist",v)},unit:"€"}),e(PF,{label:"PDV plin",value:par.pdv_p,onChange:function(v){setPr("pdv_p",v)}}),e(PF,{label:"Fiksna naknada",value:par.fix_p,onChange:function(v){setPr("fix_p",v)},unit:"€"})):null,
  e(PS,{title:"Parametri struje (HEP) — "+LBL[per],icon:"⚡"},
