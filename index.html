@@ -32,7 +32,8 @@ var wLock=0;
 /*CORE-START*/
 var OSOBE=["dubravko","jura","jadranko","garaza"];
 var LBL={dubravko:"Dubravko",jura:"Jura",jadranko:"Jadranko",garaza:"Garaža"};
-function jePuna(o){return o!=="garaza"}
+// puna = plin + struja + fiksni (Dubravko, Jura); struja = samo struja s HEP naknadama (Jadranko); pod = podbrojilo (garaza)
+function tip(o){return o==="garaza"?"pod":(o==="jadranko"?"struja":"puna")}
 function f2(n){return Math.round(n*100)/100}
 
 // Stari (Excel) parametri: vrijede za sve unose napravljene prije prelaska na HEP strukturu
@@ -122,7 +123,8 @@ function strujaHEP(kw,mj,cp,kwNad){
  return f2(os+f2(os*(cp.pdv_s||0)))}
 
 // Obracun jedne osobe. Prioritet: Excel iznos -> snimka cijena uz unos (stara ili HEP) -> stara formula za unose bez snimke.
-function calc(all,p,o,sh){
+function calc(all,p,o,sh,puni){
+ var full=!!puni||tip(o)==="puna";
  var ent=[],q;for(q=0;q<all.length;q++)if(!all[q].ko)ent.push(all[q]);
  var sezK={},r=[];
  for(var i=1;i<ent.length;i++){
@@ -131,7 +133,7 @@ function calc(all,p,o,sh){
   if(ss){var dnA=dana(pv.d,cu.d),ovl=preklop(pd(pv.d),pd(cu.d),ss,sezKraj(ss));var uS=dnA>0?Math.max(0,kw)*ovl/dnA:0;kk=ss.getFullYear();pre=sezK[kk]||0;pos=pre+uS;sezK[kk]=pos}
   var row={id:cu.id,date:cu.d,sm:cu.m,sk2:cu.k,pm:pm,u:cu.u||null,nad:0,hep:false};
   var ov=excelOverrides[o+"_"+String(cu.d).replace(/\.$/,"")];
-  if(ov){row.pt=ov.pt;row.sk=kwr+(p.doi||0);row.st=ov.st;row.fx=ov.fx;row.uk=ov.uk;r.push(row);continue}
+  if(ov){row.pt=ov.pt;row.sk=kwr+(p.doi||0);row.st=ov.st;row.fx=ov.fx;row.uk=ov.uk;if(!full){row.pt=0;row.fx=0;row.uk=row.st}r.push(row);continue}
   var cp=cu.p?cu.p:legacyP(p);var csh=cu.sh?cu.sh:bezUdjela(sh);
   var pkwh=pm*(cp.kwh_m3||0);var po=(cp.kwh_m3||0)>0?(pkwh*(cp.eur_kwh_p||0)+pkwh*(cp.dist||0)+(cp.fix_p||0)):0;var pt=po*(1+(cp.pdv_p||0));
   var hep=cp.c_opsk!=null,sk,st;
@@ -140,7 +142,7 @@ function calc(all,p,o,sh){
    sk=kwr;st=strujaHEP(kw,mj,cp,nd);row.nad=nd;row.hep=true}
   else{sk=kwr+(cp.doi||0);st=sk*(cp.c_kwh_s||0)*(1+(cp.pdv_s||0))}
   var fx=getFix(csh,o,hep?0:cp.mjer);
-  row.pt=pt;row.sk=sk;row.st=st;row.fx=fx;row.uk=pt+st+fx;r.push(row)}
+  row.pt=pt;row.sk=sk;row.st=st;row.fx=fx;row.uk=pt+st+fx;if(!full){row.pt=0;row.fx=0;row.uk=row.st}r.push(row)}
  return r}
 
 function kontrole(all,p){var r=[],prev=null;
@@ -179,6 +181,10 @@ function prognoza(all,sz,cp){if(!sz)return null;
  if(sz.prag>0&&sz.kwh<sz.prag){var d=new Date(L.t.getTime()+(sz.prag-sz.kwh)/rate*86400000);if(d<kr)prelaz=d}
  var visak=sz.prag>0?Math.max(0,proj-Math.max(sz.prag,sz.kwh)):0;
  return{rate:rate,baza:dn,proj:proj,prelaz:prelaz,visak:visak,trosak:visak*(cp.c_opsk||0)*(cp.nad||0)*(1+(cp.pdv_s||0)),kraj:new Date(kr.getTime()-86400000)}}
+// Arhiva Jadranka: puni obracun (plin, struja, fiksni) do zadnjeg ocitanja s plinom
+function arhivaJ(d){if(!d||!d.entries)return null;var all=d.entries.jadranko||[],last=-1;for(var i=0;i<all.length;i++)if(!all[i].ko&&(all[i].m||0)>0)last=i;if(last<1)return null;
+ var p=mergeP("jadranko",d.params.jadranko),s=mergeSh(d.shared),rows=calc(all.slice(0,last+1),p,"jadranko",s,true),t=0;rows.forEach(function(r){t+=r.uk});
+ return{rows:rows,total:t,do:all[last].d,entries:all.slice(0,last+1)}}
 function normAll(v){if(!v)return null;var en=v.entries||{},out={},po={},pr=v.params||{};
  OSOBE.forEach(function(o){var x=en[o];if(x&&!Array.isArray(x)){var a=[];for(var k in x)if(x[k])a.push(x[k]);x=a}out[o]=x||[];po[o]=pr[o]||{}});
  return{entries:out,params:po,shared:v.shared||{}}}
@@ -236,9 +242,11 @@ var zs=us(null),zoom=zs[0],sZoom=zs[1];
 ue(function(){fbG().then(function(v){if(v){setData(v);sC(true)}else{fbS(defD);setData(normAll(defD));sC(true)}sL(false)})
  .catch(function(){var b=null;try{b=normAll(JSON.parse(localStorage.getItem("rz-bk")))}catch(x){}setData(b||normAll(defD));sC(false);sL(false)})},[]);
 ue(function(){if(!data)return;var iv=setInterval(function(){if(Date.now()-wLock<8000)return;fbG().then(function(v){if(v){setData(v);sC(true);try{localStorage.setItem("rz-bk",JSON.stringify(v))}catch(x){}}}).catch(function(){sC(false)})},5000);return function(){clearInterval(iv)}},[!!data]);
+ue(function(){if(!data)return;fetch(FB+"/rezije/arhiva/jadranko.json").then(ck).then(function(v){if(v)return;var a=arhivaJ(data);if(!a)return;
+ return fetch(FB+"/rezije/arhiva/jadranko.json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({spremljeno:new Date().toISOString(),napomena:"Jadranko: plin, fiksni troskovi i puni obracun do prelaska na samo struju",do:a.do,ukupno:f2(a.total),entries:a.entries,params:data.params.jadranko||{},shared:data.shared||{},redovi:a.rows})}).then(ck)}).catch(function(){})},[!!data]);
 function sv(nd){wLock=Date.now();setData(nd);try{localStorage.setItem("rz-bk",JSON.stringify(nd))}catch(x){}fbS(nd).then(function(){sC(true)}).catch(function(){sC(false);showT("Nije spremljeno u bazu!")})}
 
-var puna=jePuna(per);
+var tp=tip(per),puna=tp==="puna",naknade=tp!=="pod";
 var ent=data?(data.entries[per]||[]):[];
 var par=um(function(){return mergeP(per,data?data.params[per]:null)},[data,per]);
 var sh=um(function(){return mergeSh(data?data.shared:null)},[data]);
@@ -249,6 +257,8 @@ var sez=um(function(){return (par.prag>0)?sezInfo(ent,par.prag):null},[ent,par])
 var sezPct=sez&&sez.prag>0?(sez.kwh/sez.prag*100):0;
 var prog=um(function(){return prognoza(ent,sez,par)},[ent,sez,par]);
 var sezBoja=sezPct>=100?C.ac:(sezPct>=85?C.sr:C.ok);
+var arh=um(function(){return per==="jadranko"?arhivaJ(data):null},[data,per]);
+var as2=us(false),arhOpen=as2[0],sArh=as2[1];
 var st=um(function(){if(!res.length)return{};var t=0,p=0,s=0,u=0;for(var i=0;i<res.length;i++){t+=res[i].uk;p+=res[i].pt;s+=res[i].st;if(res[i].u&&res[i].u.i!=null)u+=res[i].u.i}return{total:t,avg:t/res.length,plin:p,struja:s,upl:u}},[res]);
 
 if(ld||!data)return e('div',{style:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:12}},e('div',{style:{width:28,height:28,border:"3px solid #C9D2E4",borderTopColor:"#1B5BD6",borderRadius:"50%",animation:"sp .7s linear infinite"}}),e('div',{style:{fontSize:13,color:C.mu}},"Spajanje..."));
@@ -311,20 +321,25 @@ function td(o,c){return e('td',{style:Object.assign({},TD,o||{})},c)}
 function SC(l,v,c){return e('div',{style:{flex:"1 1 110px",background:C.cd,borderRadius:10,overflow:"hidden",border:"1.5px solid "+C.bo,boxShadow:"0 2px 8px rgba(20,33,61,.06)"}},e('div',{style:{height:4,background:c}}),e('div',{style:{padding:"10px 12px"}},e('div',{style:{fontSize:9,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8}},l),e('div',{style:{fontSize:17,fontWeight:800,color:C.tx,marginTop:4,fontFamily:"'Archivo',sans-serif"}},fmt(v))))}
 
 // ---------- glavna tablica ----------
-var hdr=puna?["Datum","Stanje plina","Plin m3","Plin EUR","Stanje struje","Struja kWh","Struja EUR","HEP racun","Fiksni","UKUPNO","Uplaceno",""]:["Datum","Stanje struje","Struja kWh","Struja EUR",""];
+var hdr=puna?["Datum","Stanje plina","Plin m3","Plin EUR","Stanje struje","Struja kWh","Struja EUR","HEP racun","Fiksni","UKUPNO","Uplaceno",""]:(naknade?["Datum","Stanje struje","Struja kWh","Struja EUR","HEP racun","Uplaceno",""]:["Datum","Stanje struje","Struja kWh","Struja EUR",""]);
 function redak(r,i){var zeb=i%2===0,sv1=zeb?"#FAFBFE":"#E9EFFA";var cells=[td({textAlign:"left",fontWeight:600,whiteSpace:"nowrap"},r.date)];
  if(puna)cells.push(td({color:C.mu,background:sv1},r.sm),td({color:C.pl},r.pm),td({color:C.pl,fontWeight:700},f2(r.pt).toFixed(2)));
  cells.push(td({color:C.mu,background:sv1},r.sk2),td({color:C.sr},Math.round(r.sk)),
   e('td',{style:Object.assign({},TD,{color:C.sr,fontWeight:700}),title:r.nad>0?(Math.round(r.nad)+" kWh iznad praga, opskrba +"+Math.round((par.nad||0)*100)+"%"):""},f2(r.st).toFixed(2),r.nad>0?e('span',{style:{color:C.ac,fontSize:9,marginLeft:3}},"▲"):null));
- if(puna){
+ if(naknade){
   cells.push(e('td',{style:Object.assign({},TD,{padding:3,background:zeb?"#FFFCF2":"#FBF5E2"})},e('button',{onClick:function(){otvoriUplatu(r)},title:"Iznos s HEP racuna",style:{width:"100%",border:"none",background:"none",cursor:"pointer",fontFamily:"'Inter'",fontSize:12,fontWeight:700,padding:"5px 4px",textAlign:"right",whiteSpace:"nowrap"}},
    function(){if(!(r.u&&r.u.r!=null))return e('span',{style:{color:C.mu,fontWeight:500}},"+ unesi");var df=f2(r.u.r-f2(r.st)),ok=Math.abs(df)<0.005;return [e('span',{key:"a",style:{color:ok?C.ok:C.ac}},f2(r.u.r).toFixed(2)),ok?null:e('div',{key:"b",style:{fontSize:9,color:C.ac,fontWeight:700}},(df>0?"+":"")+df.toFixed(2))]}())));
+ }
+ if(puna){
   cells.push(td({color:C.bl},f2(r.fx).toFixed(2)),td({fontWeight:800,background:zeb?"#FFFDF0":"#FFF9DC"},f2(r.uk).toFixed(2)));
+ }
+ if(naknade){
   cells.push(e('td',{style:Object.assign({},TD,{padding:3,background:zeb?"#F7FBF8":"#ECF6EF"})},e('button',{onClick:function(){otvoriUplatu(r)},title:"Uplata i uplatnica",style:{width:"100%",border:"none",background:"none",cursor:"pointer",fontFamily:"'Inter'",fontSize:12,fontWeight:800,padding:"5px 4px",textAlign:"right",whiteSpace:"nowrap",color:(r.u&&r.u.i!=null)?(Math.abs(r.u.i-f2(r.uk))<0.005?C.ok:C.ac):C.mu}},
-   (r.u&&r.u.i!=null)?(f2(r.u.i).toFixed(2)+(r.u.s?" 📎":"")):((r.u&&r.u.s)?"📎":"+ dodaj"))))}
+   (r.u&&r.u.i!=null)?(f2(r.u.i).toFixed(2)+(r.u.s?" 📎":"")):((r.u&&r.u.s)?"📎":"+ dodaj"))))
+ }
  cells.push(e('td',{style:{padding:4,textAlign:"center",border:"1px solid "+C.bo}},e('button',{onClick:function(){delR(r.id)},style:{background:"none",border:"none",color:"#ccc",cursor:"pointer",fontSize:14}},"×")));
  return e('tr',{key:r.id,style:{background:zeb?"#fff":"#F0F4FC"}},cells)}
-var glavna=e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:puna?820:360}},
+var glavna=e('div',{style:{overflowX:"auto",borderRadius:10,border:"1.5px solid "+C.bo,background:C.cd}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:puna?820:(naknade?560:360)}},
  e('thead',null,e('tr',null,hdr.map(function(h,i){return e('th',{key:i,style:{padding:"9px 6px",textAlign:i===0?"left":"right",fontWeight:700,color:"#fff",background:C.bl,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid "+C.bl,whiteSpace:"nowrap"}},h)}))),
  e('tbody',null,res.map(redak))));
 
@@ -358,6 +373,18 @@ var kontrolna=kon.length?e('div',{style:{marginTop:20}},
     e('tr',null,e('td',{style:Object.assign({},tc,{textAlign:"left"})},"UKUPNO"),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:tc}),e('td',{style:Object.assign({},tc,{color:C.sr})},g.kw),e('td',{style:tc},dnTxt(g.dn)),e('td',{style:Object.assign({},tc,{color:C.bl})},g.dn>0?f2(g.kw/g.dn):"—"),e('td',{style:tc},f2(g.proc).toFixed(2)),e('td',{style:tc})))}))),
  e('div',{style:{fontSize:10,color:C.mu,marginTop:7,lineHeight:1.5}},"Svaki redak pokazuje potrosnju od prethodnog ocitanja (obracunskog ili kontrolnog), a svaki mjesec ima svoj zbroj. S upisanim satom razdoblje se racuna na sat tocno; obracunska ocitanja bez sata racunaju se od ponoci. Procjena je informativna i ne ulazi u tablicu iznad, grafove ni ukupne iznose.")):null;
 
+// ---------- arhiva Jadranka ----------
+function preuzmiArhivu(){if(!arh)return;var n=new Date();var o={app:"rezije-izracun-arhiva-jadranko",spremljeno:n.toISOString(),do:arh.do,ukupno:f2(arh.total),entries:arh.entries,params:data.params.jadranko||{},shared:data.shared||{},redovi:arh.rows};
+ var bl=new Blob([JSON.stringify(o,null,1)],{type:"application/json"}),url=URL.createObjectURL(bl),l=document.createElement("a");l.href=url;l.download="jadranko-arhiva-"+n.getFullYear()+"-"+p2(n.getMonth()+1)+"-"+p2(n.getDate())+".json";document.body.appendChild(l);l.click();document.body.removeChild(l);setTimeout(function(){URL.revokeObjectURL(url)},3000)}
+var arhivaKartica=arh?e('div',{style:{marginTop:20,background:C.cd,border:"1.5px dashed "+C.blb,borderRadius:10,padding:"12px 14px"}},
+ e('div',{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}},e('div',{style:{fontSize:14,fontWeight:800,fontFamily:"'Archivo',sans-serif"}},"Arhiva \u2014 plin i fiksni troskovi"),e('span',{style:{fontSize:9,fontWeight:800,letterSpacing:.5,background:C.bll,color:C.bl,padding:"3px 7px",borderRadius:4}},"SPREMLJENO")),
+ e('div',{style:{fontSize:11,color:C.mu,marginTop:5,lineHeight:1.5}},"Puni obracun Jadranka (plin, struja, fiksni) do "+arh.do+": "+arh.rows.length+" mjeseci, ukupno "+fmt(arh.total)+". Kopija je spremljena i u bazi."),
+ e('div',{style:{display:"flex",gap:8,marginTop:10}},e('button',{onClick:function(){sArh(!arhOpen)},style:{flex:1,background:C.bl,color:"#fff",border:"none",borderRadius:8,padding:9,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"'Inter'"}},arhOpen?"Sakrij arhivu":"Prikazi arhivu"),e('button',{onClick:preuzmiArhivu,style:{flex:1,background:"#fff",color:C.bl,border:"1.5px solid "+C.bl,borderRadius:8,padding:8,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"'Inter'"}},"Preuzmi arhivu")),
+ arhOpen?e('div',{style:{overflowX:"auto",marginTop:12,borderRadius:8,border:"1.5px solid "+C.bo}},e('table',{style:{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:600}},
+  e('thead',null,e('tr',null,["Datum","Stanje plina","Plin m3","Plin EUR","Struja EUR","Fiksni","UKUPNO"].map(function(h,i){return e('th',{key:i,style:{padding:"8px 6px",textAlign:i===0?"left":"right",fontWeight:700,color:"#fff",background:C.mu,fontSize:9,textTransform:"uppercase",letterSpacing:.5,border:"1px solid "+C.mu,whiteSpace:"nowrap"}},h)}))),
+  e('tbody',null,arh.rows.map(function(r,i){return e('tr',{key:r.id,style:{background:i%2===0?"#fff":"#F4F6FB"}},td({textAlign:"left",fontWeight:600,whiteSpace:"nowrap"},r.date),td({color:C.mu},r.sm),td({color:C.pl},r.pm),td({color:C.pl},f2(r.pt).toFixed(2)),td({color:C.sr},f2(r.st).toFixed(2)),td({color:C.bl},f2(r.fx).toFixed(2)),td({fontWeight:800},f2(r.uk).toFixed(2)))}),
+   e('tr',null,e('td',{colSpan:6,style:{padding:"8px 6px",fontWeight:800,border:"1px solid "+C.bo,background:"#E7EFFF"}},"UKUPNO"),e('td',{style:{padding:"8px 6px",textAlign:"right",fontWeight:800,border:"1px solid "+C.bo,background:"#E7EFFF"}},f2(arh.total).toFixed(2)))))):null):null;
+
 // ---------- unos ----------
 var dat=e('div',{style:{display:"flex",gap:6,alignItems:"center",marginBottom:16}},
  e('select',{value:nr.dd||"",onChange:function(x){upN({dd:x.target.value})},style:Object.assign({},ib,{flex:1,textAlign:"center"})},e('option',{value:""},"Dan"),opcije(1,31,1)),e('span',{style:{color:C.mu}},"."),
@@ -390,15 +417,14 @@ var cijene=e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'
   e(PF,{label:"Voda (ukupno)",value:sh.voda,onChange:function(v){setSh("voda",v)},unit:"€"}),
   e(PF,{label:"Udio vode — Dubravko",value:f2(sh.udio.dubravko*10000)/10000,onChange:function(v){setUdio("dubravko",v)}}),
   e(PF,{label:"Udio vode — Jura",value:f2(sh.udio.jura*10000)/10000,onChange:function(v){setUdio("jura",v)}}),
-  e(PF,{label:"Udio vode — Jadranko",value:f2((sh.udio.jadranko||0)*10000)/10000,onChange:function(v){setUdio("jadranko",v)}}),
-  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"Dubravko "+fmt(sh.voda*sh.udio.dubravko)+"  |  Jura "+fmt(sh.voda*sh.udio.jura)+"  |  Jadranko "+fmt(sh.voda*(sh.udio.jadranko||0))),
+  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"Dubravko "+fmt(sh.voda*sh.udio.dubravko)+"  |  Jura "+fmt(sh.voda*sh.udio.jura)),
   e(PF,{label:"Smece",value:sh.smece,onChange:function(v){setSh("smece",v)},unit:"€"}),
   e(PF,{label:"Komunalije",value:sh.kom,onChange:function(v){setSh("kom",v)},unit:"€"}),
   e(PF,{label:"AMIS",value:sh.amis,onChange:function(v){setSh("amis",v)},unit:"€"}),
   e(PF,{label:"Ostalo",value:sh.ost,onChange:function(v){setSh("ost",v)},unit:"€"}),
   e(PF,{label:"HRT (ukupno)",value:sh.hrt,onChange:function(v){setSh("hrt",v)},unit:"€"}),
-  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"U ukupno svake osobe ide HRT/3 = "+fmt((sh.hrt||0)/3)),
-  e('div',{style:{borderTop:"1px solid "+C.blb,marginTop:8,paddingTop:8}},["dubravko","jura","jadranko"].map(function(o){return e('div',{key:o,style:{display:"flex",justifyContent:"space-between",fontWeight:800,fontSize:13,marginBottom:3}},e('span',null,LBL[o]+" fiksni/mj"),e('span',{style:{color:C.bl}},fmt(getFix(sh,o,0))))}))),
+  e('div',{style:{fontSize:10,color:C.mu,paddingLeft:4,marginBottom:4}},"Smece, plin i voda idu samo Dubravku i Juri. HRT/3 po osobi = "+fmt((sh.hrt||0)/3)),
+  e('div',{style:{borderTop:"1px solid "+C.blb,marginTop:8,paddingTop:8}},["dubravko","jura"].map(function(o){return e('div',{key:o,style:{display:"flex",justifyContent:"space-between",fontWeight:800,fontSize:13,marginBottom:3}},e('span',null,LBL[o]+" fiksni/mj"),e('span',{style:{color:C.bl}},fmt(getFix(sh,o,0))))}))),
  puna?e(PS,{title:"Parametri plina — "+LBL[per],icon:"🔥"},e(PF,{label:"kWh / m3",value:par.kwh_m3,onChange:function(v){setPr("kwh_m3",v)}}),e(PF,{label:"EUR / kWh",value:par.eur_kwh_p,onChange:function(v){setPr("eur_kwh_p",v)},unit:"€"}),e(PF,{label:"Distribucija",value:par.dist,onChange:function(v){setPr("dist",v)},unit:"€"}),e(PF,{label:"PDV plin",value:par.pdv_p,onChange:function(v){setPr("pdv_p",v)}}),e(PF,{label:"Fiksna naknada",value:par.fix_p,onChange:function(v){setPr("fix_p",v)},unit:"€"})):null,
  e(PS,{title:"Parametri struje (HEP) — "+LBL[per],icon:"⚡"},
   e('div',{style:{fontSize:10,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8,paddingTop:4,paddingBottom:2}},"Po kWh"),
@@ -409,16 +435,16 @@ var cijene=e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'
   e(PF,{label:"Solidarna naknada",value:par.c_sol,onChange:function(v){setPr("c_sol",v)},unit:"€"}),
   e(PF,{label:"Popust solidarna",value:par.c_solp,onChange:function(v){setPr("c_solp",v)},unit:"€"}),
   e(PF,{label:"PDV struja",value:par.pdv_s,onChange:function(v){setPr("pdv_s",v)}}),
-  puna?e('div',{style:{fontSize:10,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8,paddingTop:10,paddingBottom:2,borderTop:"1px dashed "+C.blb,marginTop:6}},"Mjesecno i prag"):null,
-  puna?e(PF,{label:"Naknada za OMM",value:par.n_omm,onChange:function(v){setPr("n_omm",v)},unit:"€"}):null,
-  puna?e(PF,{label:"Naknada za opskrbu",value:par.n_opsk,onChange:function(v){setPr("n_opsk",v)},unit:"€"}):null,
-  puna?e(PF,{label:"Prag sezone",value:par.prag,onChange:function(v){setPr("prag",v)},unit:"kWh"}):null,
-  puna?e(PF,{label:"Poskupljenje iznad praga",value:par.nad,onChange:function(v){setPr("nad",v)}}):null,
+  naknade?e('div',{style:{fontSize:10,fontWeight:700,color:C.mu,textTransform:"uppercase",letterSpacing:.8,paddingTop:10,paddingBottom:2,borderTop:"1px dashed "+C.blb,marginTop:6}},"Mjesecno i prag"):null,
+  naknade?e(PF,{label:"Naknada za OMM",value:par.n_omm,onChange:function(v){setPr("n_omm",v)},unit:"€"}):null,
+  naknade?e(PF,{label:"Naknada za opskrbu",value:par.n_opsk,onChange:function(v){setPr("n_opsk",v)},unit:"€"}):null,
+  naknade?e(PF,{label:"Prag sezone",value:par.prag,onChange:function(v){setPr("prag",v)},unit:"kWh"}):null,
+  naknade?e(PF,{label:"Poskupljenje iznad praga",value:par.nad,onChange:function(v){setPr("nad",v)}}):null,
   e('div',{style:{borderTop:"1px solid "+C.blb,marginTop:8,paddingTop:8,display:"flex",justifyContent:"space-between",fontWeight:800,fontSize:12}},e('span',null,"Varijabilno / kWh s PDV"),e('span',{style:{color:C.bl}},(((par.c_opsk||0)+(par.c_dist||0)+(par.c_prij||0)+(par.c_oie||0)+(par.c_sol||0)-(par.c_solp||0))*(1+(par.pdv_s||0))).toFixed(4)+" €")),
-  e('div',{style:{fontSize:10,color:C.mu,paddingTop:6,lineHeight:1.5}},puna?"Vrijednosti s HEP racuna, tarifni model Kucanstvo Plavi. Sezona traje od 1. listopada do 31. ozujka; iznad praga samo je opskrba skuplja.":"Garaza je podbrojilo pod Dubravkom: placa samo potroseni kWh, bez mjesecnih naknada i bez vlastitog praga.")),
+  e('div',{style:{fontSize:10,color:C.mu,paddingTop:6,lineHeight:1.5}},naknade?"Vrijednosti s HEP racuna, tarifni model Kucanstvo Plavi. Sezona traje od 1. listopada do 31. ozujka; iznad praga samo je opskrba skuplja.":"Garaza je podbrojilo pod Dubravkom: placa samo potroseni kWh, bez mjesecnih naknada i bez vlastitog praga.")),
  e('div',{style:{background:C.cd,borderRadius:10,padding:16,border:"1px solid "+C.bo,marginBottom:12}},e('div',{style:{fontSize:12,fontWeight:700,color:C.mu,marginBottom:6}},"Formula (novi unosi):"),
   e('div',{style:{fontSize:11,lineHeight:1.7}},puna?[e('b',{key:1,style:{color:C.pl}},"Plin")," = (m3 × kWh/m3 × (EUR/kWh + distribucija) + fiksna) × (1+PDV)",e('br',{key:2})]:null,
-   e('b',{style:{color:C.sr}},"Struja")," = [kWh × (opskrba + distribucija + prijenos + OiE + solidarna − popust)"+(puna?" + mj × (OMM + naknada za opskrbu)":"")+"] × (1+PDV)",e('br'),
+   e('b',{style:{color:C.sr}},"Struja")," = [kWh × (opskrba + distribucija + prijenos + OiE + solidarna − popust)"+(naknade?" + mj × (OMM + naknada za opskrbu)":"")+"] × (1+PDV)",e('br'),
    puna?[e('b',{key:3},"Ukupno")," = Plin + Struja + fiksni"]:null)),
  e('div',{style:{background:C.cd,border:"1.5px solid "+C.bo,borderRadius:10,padding:14,marginBottom:12}},e('div',{style:{fontSize:13,fontWeight:800,marginBottom:4}},"Sigurnosna kopija"),
   e('div',{style:{fontSize:11,color:C.mu,lineHeight:1.5,marginBottom:10}},"Izvoz sprema ocitanja svih osoba, cijene, zajednicke troskove, racune, uplate i slike uplatnica u jednu datoteku. Vracanje (uz lozinku) zamjenjuje sve trenutne podatke onima iz datoteke."),
@@ -458,7 +484,7 @@ return e('div',{style:{fontFamily:"'Inter',sans-serif",background:C.bg,minHeight
  e('div',{style:{background:C.hb,padding:"20px 18px 0",color:"#fff"}},
   e('div',{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},e('div',{style:{fontSize:10,fontWeight:700,letterSpacing:2.5,textTransform:"uppercase",opacity:.5}},"Rezije Izracun"),e('div',{style:{fontSize:10,display:"flex",alignItems:"center",opacity:.8}},e('span',{className:"sync-dot",style:{background:cn?"#3DDC84":"#FF5C5C"}}),cn?"Povezano":"Offline")),
   e('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginTop:6}},
-   e('div',null,e('div',{style:{fontSize:26,fontWeight:800,fontFamily:"'Archivo',sans-serif",letterSpacing:-.5}},LBL[per]),per==="garaza"?e('div',{style:{fontSize:11,opacity:.65,marginTop:1}},"podbrojilo · pripada Dubravku"):null),
+   e('div',null,e('div',{style:{fontSize:26,fontWeight:800,fontFamily:"'Archivo',sans-serif",letterSpacing:-.5}},LBL[per]),per==="garaza"?e('div',{style:{fontSize:11,opacity:.65,marginTop:1}},"podbrojilo · pripada Dubravku"):(per==="jadranko"?e('div',{style:{fontSize:11,opacity:.65,marginTop:1}},"samo struja · plin i fiksni u arhivi"):null)),
    st.total>0?e('div',{style:{fontSize:13,color:C.hb,fontWeight:800,background:C.ha,padding:"4px 12px",borderRadius:6}},fmt(st.total)):null),
   e('div',{style:{display:"flex",gap:6,marginTop:12,marginBottom:14}},OSOBE.map(function(o){var on=per===o;return e('button',{key:o,onClick:function(){sP(o);sPay(null)},style:{flex:1,padding:"8px 2px",borderRadius:8,fontSize:11,fontWeight:700,border:on?"2px solid "+C.ha:"2px solid rgba(255,255,255,.14)",background:on?"rgba(245,197,24,.16)":"rgba(255,255,255,.05)",color:"#fff",cursor:"pointer",fontFamily:"'Inter'"}},LBL[o])})),
   e('div',{style:{display:"flex",height:5,margin:"0 -18px"}},e('div',{style:{flex:3,background:C.bl}}),e('div',{style:{flex:1,background:C.ha}}),e('div',{style:{flex:1,background:C.ac}}))),
@@ -466,10 +492,10 @@ return e('div',{style:{fontFamily:"'Inter',sans-serif",background:C.bg,minHeight
   sezPct>=100?(LBL[per]+": prag od "+Math.round(sez.prag)+" kWh prekoracen za "+Math.round(sez.kwh-sez.prag)+" kWh — visak se placa "+Math.round((par.nad||0)*100)+"% skuplje"):(LBL[per]+": blizu praga, "+Math.round(sez.kwh)+" od "+Math.round(sez.prag)+" kWh, jos "+Math.round(sez.prag-sez.kwh)+" kWh")):null,
  e('div',{style:{padding:"14px 14px 0"}},
   vw==="tablica"?e('div',null,
-   e('div',{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},puna?SC("Prosjek/mj",st.avg,C.ac):null,puna?SC("Plin",st.plin,C.pl):null,SC("Struja",st.struja,C.srb),puna?SC("Uplaceno",st.upl,C.ok):null),
+   e('div',{style:{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}},puna?SC("Prosjek/mj",st.avg,C.ac):null,puna?SC("Plin",st.plin,C.pl):null,SC("Struja",st.struja,C.srb),naknade?SC("Uplaceno",st.upl,C.ok):null),
    sezona,res.length?glavna:null,
    !res.length?e('div',{style:{textAlign:"center",padding:24,color:C.mu,fontSize:13}},ent.length?"Dodajte jos jedno obracunsko ocitanje za prvi izracun.":"Jos nema ocitanja. Upisite pocetno stanje brojila u tabu Unos."):null,
-   kontrolna):null,
+   kontrolna,arhivaKartica):null,
   vw==="unos"?unos:null,
   vw==="grafovi"?e('div',null,e('div',{style:{fontSize:20,fontWeight:800,fontFamily:"'Archivo',serif",marginBottom:16}},"Grafovi — "+LBL[per]),bD.length?e('div',null,e('div',{style:{background:C.cd,borderRadius:12,padding:16,border:"1px solid "+C.bo,marginBottom:16}},e('div',{style:{fontSize:12,fontWeight:700,marginBottom:10}},"Struktura troskova"),e(SvgBar,{data:bD})),e('div',{style:{background:C.cd,borderRadius:12,padding:16,border:"1px solid "+C.bo}},e('div',{style:{fontSize:12,fontWeight:700,marginBottom:10}},"Trend ukupno"),e(SvgLine,{data:lD}))):e('div',{style:{textAlign:"center",padding:40,color:C.mu}},"Nema podataka")):null,
   vw==="cijene"?cijene:null),
